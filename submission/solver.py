@@ -12,29 +12,94 @@ from scheduler.contracts import BinaryConstraint, UnaryConstraint
 # In MRV, LCV and forward checking, domains holds only UNASSIGNED variables.
 # A missing key means assigned. A present key with set() means unassigned with no choices.
 
+def get_neighbors(problem,variable,domains):
+    #brg3aneighbor:[rules ben varaible w neighbor]ll unassigned neighbor
+    neighbors={}
+    for constraint in problem.constraints:
+        if isinstance(constraint,BinaryConstraint) and variable in constraint.variables:
+            other=constraint.get_other(variable)
+            if other!= variable and other in domains:
+                if other not in neighbors:
+                    neighbors[other]=[]
+                neighbors[other].append(constraint)
+    return neighbors
+
+def pair_is_ok(rules,var1,value1,var2,value2):
+    #btrg3 true law pair of val pass kol rule maygoda
+    pair={var1:value1,var2:value2}
+    for rule in rules:
+        if not rule.is_satisfied(pair):
+            return False
+    return True
+
+
+                
 
 def one_consistency(problem):
     """Filter unary domains, remove unary constraints and return whether all domains survive."""
     # Build the retained constraint list separately; do not delete items during iteration.
-    raise NotImplementedError("Implement node consistency.")
+    binary_constraints = []
+    for constraint in problem.constraints:
+        if isinstance(constraint, UnaryConstraint):
+            good_values = set()
+            for value in problem.domains[constraint.variable]:
+                if constraint.condition(value):
+                    good_values.add(value)
+            problem.domains[constraint.variable] = good_values
+        else:
+            binary_constraints.append(constraint)
+    problem.constraints = binary_constraints
+
+    for variable in problem.domains:
+        if len(problem.domains[variable]) == 0:
+            return False
+    return True
 
 
 def minimum_remaining_values(problem, domains):
     """Choose the smallest current domain, including size zero; use declared order for ties."""
-    raise NotImplementedError("Implement MRV.")
-
+    best_variable = None
+    for variable in problem.variables:
+         if variable in domains:
+                if best_variable is None or len(domains[variable]) < len(domains[best_variable]):
+                    best_variable = variable
+    return best_variable
 
 def least_constraining_values(problem, variable, domains):
     """Order values by distinct neighbor values removed; break ties by ascending value."""
     # LCV only scores the choices; it must not change the supplied domains.
-    raise NotImplementedError("Implement LCV.")
+    neighbors = get_neighbors(problem, variable, domains)
+    scores = []
+    for value in domains[variable]:
+            removed = 0
+            for neighbor in neighbors:
+                for neighbor_value in domains[neighbor]:
+                    if not pair_is_ok(neighbors[neighbor], variable, value, neighbor, neighbor_value):
+                        removed += 1
+            scores.append((removed, value))
 
+    scores.sort()
+    ordered_values = []
+    for removed, value in scores:
+            ordered_values.append(value)
+    return ordered_values
 
 def forward_checking(problem, assigned_variable, assigned_value, domains):
     """Filter all direct unassigned neighbors and report whether domains survive."""
     # assigned_variable has already been removed from domains. Apply all relevant
     # predicates for each neighbor. Keep size-zero entries; do not propagate from neighbors.
-    raise NotImplementedError("Implement forward checking.")
+    neighbors = get_neighbors(problem, assigned_variable, domains)
+    for neighbor in neighbors:
+        still_ok = set()
+        for neighbor_value in domains[neighbor]:
+            if pair_is_ok(neighbors[neighbor], assigned_variable, assigned_value, neighbor, neighbor_value):
+                still_ok.add(neighbor_value)
+        domains[neighbor] = still_ok
+
+    for variable in domains:
+        if len(domains[variable]) == 0:
+            return False
+    return True
 
 
 def solve(problem):

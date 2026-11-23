@@ -49,7 +49,7 @@ def build_domains(catalogue, request):
         for component in request.components
     }
 
-
+#----------------
 def add_constraints(problem, catalogue, request):
     components = request.components
     slots = {component: slots(catalogue, component) for component in components}
