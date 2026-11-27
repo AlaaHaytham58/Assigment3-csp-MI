@@ -15,7 +15,7 @@ def overlap(first ,second):
     #btrg3 true law 2 meeting f nfs el youm and they overlap
     return first.day==second.day and first.start<second.end and second.start <first.end
 #----------
-def slots(catalogue,comp): 
+def get_slots(catalogue,comp):
     # map kol sec-id l meeting bt3ha 
     return {section.identifier: section.meeting for section in catalogue.sections[comp]}
 
@@ -52,7 +52,7 @@ def build_domains(catalogue, request):
 #----------------
 def add_constraints(problem, catalogue, request):
     components = request.components
-    slots = {component: slots(catalogue, component) for component in components}
+    slots = {component: get_slots(catalogue, component) for component in components}
 
     #constraint1:mfesh section overlap unaviable slot
     if request.unavailable:
