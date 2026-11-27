@@ -2,35 +2,58 @@
 
 from scheduler.contracts import Advice, SolveStatus, Verdict
 
-# scheduler/catalogue.py defines Query(kind, component, section, day).
-# For "take" and "unavoidable", component and section are string IDs; day is None.
-# For "avoid-day", day is a string; component and section are None.
-# The app handles "schedule" itself; it is not passed here.
-#
-# solve_request({}) checks the base request. For example:
-# solve_request({"CMPS402.tutorial": {"T4"}}) keeps only tutorial T4.
-# Unmentioned domains are unchanged. A listed empty set removes every choice.
-# Each call builds a fresh CSP and returns SolveResult(status, schedule):
-# SAT = a witness dict (possibly {}), UNSAT = no schedule, LIMIT = inconclusive.
-# Return Advice(Verdict.MEMBER, witness) or Advice(Verdict.MEMBER) without a witness.
-
 
 def make_restrictions(catalogue, request, query):
     """Translate the question into allowed section IDs. Do not call the solver here."""
-    # For an unavoidable question, test whether the named section can be avoided.
-    raise NotImplementedError("Build the allowed-ID sets for each question.")
+    if query.kind == "take":
+        return {query.component: {query.section}}
+
+    if query.kind == "unavoidable":
+        return {
+            query.component: {
+                section.identifier
+                for section in catalogue.sections[query.component]
+                if section.identifier != query.section
+            }
+        }
+
+    if query.kind == "avoid-day":
+        return {
+            component: {
+                section.identifier
+                for section in catalogue.sections[component]
+                if section.meeting.day != query.day
+            }
+            for component in request.components
+        }
+
+    raise ValueError(f"Unsupported query kind: {query.kind}")
 
 
 def base_failure(base):
     """Return an Advice if the base prevents a trial, otherwise return None."""
-    # Check base.status, not whether base.schedule is truthy: {} can be a valid witness.
-    raise NotImplementedError("Decide whether the unchanged request permits a trial.")
+    if base.status == SolveStatus.UNSAT:
+        return Advice(Verdict.BASE_INFEASIBLE)
+    if base.status == SolveStatus.LIMIT:
+        return Advice(Verdict.INCONCLUSIVE)
+    return None 
 
 
 def interpret_trial(kind, trial):
     """Turn the restricted solve into Advice; called only after a feasible base."""
-    # For necessity, a successful trial is a counterexample, not proof of necessity.
-    raise NotImplementedError("Translate the trial status into the appropriate verdict.")
+    if trial.status == SolveStatus.LIMIT:
+        return Advice(Verdict.INCONCLUSIVE)
+
+    if kind == "unavoidable":
+        if trial.status == SolveStatus.SAT:
+            # a schedule exists without the section: counterexample
+            return Advice(Verdict.NOT_UNAVOIDABLE, trial.schedule)
+        return Advice(Verdict.UNAVOIDABLE)
+
+    # take and avoid-day
+    if trial.status == SolveStatus.SAT:
+        return Advice(Verdict.POSSIBLE, trial.schedule)
+    return Advice(Verdict.IMPOSSIBLE)
 
 
 def answer_query(catalogue, request, query, solve_request):

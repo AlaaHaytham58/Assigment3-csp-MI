@@ -93,7 +93,7 @@ def least_constraining_values(problem, variable, domains):
                         removed += 1
             scores.append((removed, value))
 
-    scores.sort() # rtb w khod el a2l score of damage
+    scores.sort() # rtb on dmamge w khod el value for a2l score of damage
     ordered_values = []
     for removed, value in scores:
             ordered_values.append(value)
@@ -119,16 +119,70 @@ def forward_checking(problem, assigned_variable, assigned_value, domains):
 
 
 def solve(problem):
-    """Use the four helpers; return a valid complete assignment or None."""
-    # Before forward checking, add the value to the branch assignment and remove
-    # that variable from the branch domains. Failed branches must not affect siblings.
-    # {} is a valid solution to a problem with no variables, not a failure signal.
-    raise NotImplementedError("Implement backtracking with the required helpers.")
+    if not one_consistency(problem):
+        return None
 
+    domains = {variable: set(values) for variable, values in problem.domains.items()}
+
+    def backtrack(assignment, domains):
+        if problem.is_complete(assignment):
+            return assignment
+
+        variable = minimum_remaining_values(problem, domains)
+
+        for value in least_constraining_values(problem, variable, domains):
+            new_assignment = dict(assignment)
+            new_assignment[variable] = value
+
+            new_domains = {v: set(d) for v, d in domains.items() if v != variable}
+
+            if forward_checking(problem, variable, value, new_domains):
+                result = backtrack(new_assignment, new_domains)
+                if result is not None:
+                    return result
+
+        return None
+
+    return backtrack({}, domains)
 
 def arc_consistency(problem):
     """Run AC-3 on a binary CSP after unary filtering and report whether all domains survive."""
-    # Work on problem.domains. Each constrained pair has two directed arcs.
-    # A supporting neighbor value must satisfy all constraints on the pair together.
-    # BinaryConstraint.is_satisfied handles the endpoint order of each rule.
-    raise NotImplementedError("Implement standalone AC-3.")
+    # first thing if any variable domain is empty then no soln 
+    for variable in problem.domains:
+        if len(problem.domains[variable]) == 0:
+            return False
+
+    
+    all_neighbors = {}
+    for variable in problem.domains:
+        all_neighbors[variable] = get_neighbors(problem, variable, problem.domains)
+
+    arcs = set()
+    for variable in all_neighbors:
+        for other in all_neighbors[variable]:
+            arcs.add((variable, other))
+
+    while arcs:
+        # we stop when arc set is empty
+        start, end = arcs.pop()
+        rules = all_neighbors[start][end]
+
+        
+        supported = set()
+        for start_value in problem.domains[start]:
+            for end_value in problem.domains[end]:
+                if pair_is_ok(rules, start, start_value, end, end_value):
+                    supported.add(start_value)
+                    break
+
+        if len(supported) < len(problem.domains[start]):
+            problem.domains[start] = supported
+            if len(supported) == 0:
+                # this means that its domain become empty and no solution is possible
+                return False
+            
+            
+            for other in all_neighbors[start]:
+                if other != end:
+                    arcs.add((other, start))
+    return True
